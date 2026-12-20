@@ -1,0 +1,398 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user workspace preferences and sample seeding sentinel.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name shown inside the private workspace."
+        },
+        "defaultMode": {
+          "type": "string",
+          "enum": ["devils_advocate", "steelman", "accountability"],
+          "description": "Preferred sparring mode."
+        },
+        "sampleLoaded": {
+          "type": "boolean",
+          "description": "Whether the user has explicitly loaded the 2-week sample case."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["uid", "displayName", "defaultMode", "sampleLoaded", "createdAt", "updatedAt"]
+    },
+    "SparringSession": {
+      "title": "SparringSession",
+      "description": "A cross-examination dialogue thread.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["devils_advocate", "steelman", "accountability"]
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "sessionDateLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "mode",
+        "topic",
+        "lastMessagePreview",
+        "messageCount",
+        "sessionDateLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SparringMessage": {
+      "title": "SparringMessage",
+      "description": "Individual turn in a sparring session, with optional challenged assumptions and memory links.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "advocate"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["devils_advocate", "steelman", "accountability"]
+        },
+        "assumptions": {
+          "type": "array",
+          "description": "Bounded array (max 4) of exposed assumption objects."
+        },
+        "contradictionRefId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "contradictionSummary": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "recordedClaimId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recordedClaimText": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sessionId",
+        "role",
+        "content",
+        "mode",
+        "assumptions",
+        "contradictionRefId",
+        "contradictionSummary",
+        "recordedClaimId",
+        "recordedClaimText",
+        "createdAt"
+      ]
+    },
+    "MemoryClaim": {
+      "title": "MemoryClaim",
+      "description": "A recorded commitment, value, excuse, assumption, or decision from the user's archive.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["commitment", "value", "excuse", "assumption", "decision"]
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "kept", "broken", "revised"]
+        },
+        "sourceSessionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recordedDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "statement",
+        "kind",
+        "topic",
+        "status",
+        "sourceSessionId",
+        "recordedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContradictionRecord": {
+      "title": "ContradictionRecord",
+      "description": "A logged contradiction comparing a past statement against a newer conflicting statement.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pastClaimId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "pastQuote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "pastDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "newQuote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "newDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "verdict": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 700
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["minor", "notable", "blatant"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unresolved", "owned", "disputed"]
+        },
+        "userResponse": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "pastClaimId",
+        "pastQuote",
+        "pastDate",
+        "newQuote",
+        "newDate",
+        "verdict",
+        "severity",
+        "status",
+        "userResponse",
+        "sessionId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecurringPattern": {
+      "title": "RecurringPattern",
+      "description": "A recurring cognitive bias, avoidance loop, or rationalization noticed across sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "avoidance",
+            "rationalization",
+            "people_pleasing",
+            "perfectionism",
+            "shifting_goalposts",
+            "blind_spot"
+          ]
+        },
+        "occurrences": {
+          "type": "integer"
+        },
+        "evidenceQuotes": {
+          "type": "array",
+          "description": "Bounded array (1 to 6) of short evidence quote strings."
+        },
+        "firstSeenDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastSeenDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "acknowledged", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "description",
+        "category",
+        "occurrences",
+        "evidenceQuotes",
+        "firstSeenDate",
+        "lastSeenDate",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user workspace profile and sample sentinel."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SparringSession" },
+      "description": "Private sparring conversation threads owned by the user."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SparringMessage" },
+      "description": "Chronological sparring messages inside a session."
+    },
+    "/users/{userId}/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/MemoryClaim" },
+      "description": "Extracted and manually logged claims, commitments, values, and excuses."
+    },
+    "/users/{userId}/contradictions/{contradictionId}": {
+      "schema": { "$ref": "#/entities/ContradictionRecord" },
+      "description": "Detected contradictions and hypocrisy receipts comparing past vs. current statements."
+    },
+    "/users/{userId}/patterns/{patternId}": {
+      "schema": { "$ref": "#/entities/RecurringPattern" },
+      "description": "Multi-session recurring behavioral patterns and blind spots."
+    }
+  }
+}

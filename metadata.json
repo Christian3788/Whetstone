@@ -1,0 +1,8 @@
+{
+  "name": "Whetstone",
+  "description": "An intellectual sparring partner that challenges your assumptions, remembers what you said last week, tracks recurring patterns, and calls out hypocrisy with receipts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

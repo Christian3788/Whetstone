@@ -1,0 +1,589 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Primitive Helpers
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalId(id) {
+      return id is string && id.size() <= 128 && (id == '' || id.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['devils_advocate', 'steelman', 'accountability'];
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.uid is string &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() <= 120 &&
+        isValidMode(data.defaultMode) &&
+        data.sampleLoaded is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data) {
+      return data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        isValidMode(data.mode) &&
+        data.topic is string &&
+        data.topic.size() <= 80 &&
+        data.lastMessagePreview is string &&
+        data.lastMessagePreview.size() <= 220 &&
+        data.messageCount is int &&
+        data.messageCount >= 0 &&
+        data.messageCount <= 500 &&
+        data.sessionDateLabel is string &&
+        data.sessionDateLabel.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, sessionId) {
+      return data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.sessionId is string &&
+        isValidId(data.sessionId) &&
+        data.sessionId == sessionId &&
+        data.role is string &&
+        data.role in ['user', 'advocate'] &&
+        data.content is string &&
+        data.content.size() >= 1 &&
+        data.content.size() <= 8000 &&
+        isValidMode(data.mode) &&
+        data.assumptions is list &&
+        data.assumptions.size() <= 4 &&
+        (data.assumptions.size() == 0 || (
+          data.assumptions[0] is map &&
+          data.assumptions[0].keys().hasOnly(['assumption', 'counterpoint']) &&
+          data.assumptions[0].assumption is string &&
+          data.assumptions[0].assumption.size() <= 300 &&
+          data.assumptions[0].counterpoint is string &&
+          data.assumptions[0].counterpoint.size() <= 500
+        )) &&
+        isOptionalId(data.contradictionRefId) &&
+        data.contradictionSummary is string &&
+        data.contradictionSummary.size() <= 600 &&
+        isOptionalId(data.recordedClaimId) &&
+        data.recordedClaimText is string &&
+        data.recordedClaimText.size() <= 320 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClaim(data) {
+      return data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.statement is string &&
+        data.statement.size() >= 1 &&
+        data.statement.size() <= 400 &&
+        data.kind is string &&
+        data.kind in ['commitment', 'value', 'excuse', 'assumption', 'decision'] &&
+        data.topic is string &&
+        data.topic.size() >= 1 &&
+        data.topic.size() <= 80 &&
+        data.status is string &&
+        data.status in ['active', 'kept', 'broken', 'revised'] &&
+        isOptionalId(data.sourceSessionId) &&
+        data.recordedDate is string &&
+        data.recordedDate.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContradiction(data) {
+      return data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isOptionalId(data.pastClaimId) &&
+        data.pastQuote is string &&
+        data.pastQuote.size() >= 1 &&
+        data.pastQuote.size() <= 400 &&
+        data.pastDate is string &&
+        data.pastDate.size() <= 40 &&
+        data.newQuote is string &&
+        data.newQuote.size() >= 1 &&
+        data.newQuote.size() <= 400 &&
+        data.newDate is string &&
+        data.newDate.size() <= 40 &&
+        data.verdict is string &&
+        data.verdict.size() >= 1 &&
+        data.verdict.size() <= 700 &&
+        data.severity is string &&
+        data.severity in ['minor', 'notable', 'blatant'] &&
+        data.status is string &&
+        data.status in ['unresolved', 'owned', 'disputed'] &&
+        data.userResponse is string &&
+        data.userResponse.size() <= 500 &&
+        isOptionalId(data.sessionId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPattern(data) {
+      return data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.description is string &&
+        data.description.size() >= 1 &&
+        data.description.size() <= 600 &&
+        data.category is string &&
+        data.category in [
+          'avoidance',
+          'rationalization',
+          'people_pleasing',
+          'perfectionism',
+          'shifting_goalposts',
+          'blind_spot'
+        ] &&
+        data.occurrences is int &&
+        data.occurrences >= 1 &&
+        data.occurrences <= 999 &&
+        data.evidenceQuotes is list &&
+        data.evidenceQuotes.size() >= 1 &&
+        data.evidenceQuotes.size() <= 6 &&
+        data.evidenceQuotes[0] is string &&
+        data.evidenceQuotes[0].size() <= 350 &&
+        data.firstSeenDate is string &&
+        data.firstSeenDate.size() <= 40 &&
+        data.lastSeenDate is string &&
+        data.lastSeenDate.size() <= 40 &&
+        data.status is string &&
+        data.status in ['active', 'acknowledged', 'resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().keys().hasAll([
+          'uid',
+          'displayName',
+          'defaultMode',
+          'sampleLoaded',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'uid',
+          'displayName',
+          'defaultMode',
+          'sampleLoaded',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['defaultMode', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
+          (
+            existing().sampleLoaded == false &&
+            incoming().sampleLoaded == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['sampleLoaded', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      // Sparring Sessions
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          isValidSession(incoming()) &&
+          incoming().keys().hasAll([
+            'ownerId',
+            'title',
+            'mode',
+            'topic',
+            'lastMessagePreview',
+            'messageCount',
+            'sessionDateLabel',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId',
+            'title',
+            'mode',
+            'topic',
+            'lastMessagePreview',
+            'messageCount',
+            'sessionDateLabel',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          userExists(userId);
+
+        allow update: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          isValidSession(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().sessionDateLabel == existing().sessionDateLabel &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'topic',
+              'lastMessagePreview',
+              'messageCount',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          existing().ownerId == request.auth.uid;
+
+        // Sparring Messages Subcollection
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(messageId) &&
+            existing().ownerId == request.auth.uid;
+
+          allow list: if isOwner(userId) &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            resource.data.ownerId == request.auth.uid;
+
+          allow create: if isVerified() &&
+            isOwner(userId) &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(messageId) &&
+            isValidMessage(incoming(), sessionId) &&
+            incoming().keys().hasAll([
+              'ownerId',
+              'sessionId',
+              'role',
+              'content',
+              'mode',
+              'assumptions',
+              'contradictionRefId',
+              'contradictionSummary',
+              'recordedClaimId',
+              'recordedClaimText',
+              'createdAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'ownerId',
+              'sessionId',
+              'role',
+              'content',
+              'mode',
+              'assumptions',
+              'contradictionRefId',
+              'contradictionSummary',
+              'recordedClaimId',
+              'recordedClaimText',
+              'createdAt'
+            ]) &&
+            incoming().createdAt == request.time &&
+            get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+
+          allow update: if false;
+
+          allow delete: if isVerified() &&
+            isOwner(userId) &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(messageId) &&
+            existing().ownerId == request.auth.uid;
+        }
+      }
+
+      // Memory Claims
+      match /claims/{claimId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(claimId) &&
+          existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(claimId) &&
+          isValidClaim(incoming()) &&
+          incoming().keys().hasAll([
+            'ownerId',
+            'statement',
+            'kind',
+            'topic',
+            'status',
+            'sourceSessionId',
+            'recordedDate',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId',
+            'statement',
+            'kind',
+            'topic',
+            'status',
+            'sourceSessionId',
+            'recordedDate',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          userExists(userId);
+
+        allow update: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(claimId) &&
+          isValidClaim(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'kept' &&
+          existing().status != 'broken' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(claimId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      // Contradiction Records (Receipts)
+      match /contradictions/{contradictionId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contradictionId) &&
+          existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contradictionId) &&
+          isValidContradiction(incoming()) &&
+          incoming().keys().hasAll([
+            'ownerId',
+            'pastClaimId',
+            'pastQuote',
+            'pastDate',
+            'newQuote',
+            'newDate',
+            'verdict',
+            'severity',
+            'status',
+            'userResponse',
+            'sessionId',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId',
+            'pastClaimId',
+            'pastQuote',
+            'pastDate',
+            'newQuote',
+            'newDate',
+            'verdict',
+            'severity',
+            'status',
+            'userResponse',
+            'sessionId',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          userExists(userId);
+
+        allow update: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contradictionId) &&
+          isValidContradiction(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'owned' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'userResponse', 'updatedAt']);
+
+        allow delete: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contradictionId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      // Recurring Patterns
+      match /patterns/{patternId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(patternId) &&
+          existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(patternId) &&
+          isValidPattern(incoming()) &&
+          incoming().keys().hasAll([
+            'ownerId',
+            'title',
+            'description',
+            'category',
+            'occurrences',
+            'evidenceQuotes',
+            'firstSeenDate',
+            'lastSeenDate',
+            'status',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId',
+            'title',
+            'description',
+            'category',
+            'occurrences',
+            'evidenceQuotes',
+            'firstSeenDate',
+            'lastSeenDate',
+            'status',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          userExists(userId);
+
+        allow update: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(patternId) &&
+          isValidPattern(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().firstSeenDate == existing().firstSeenDate &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'resolved' &&
+          (
+            (
+              incoming().occurrences >= existing().occurrences &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'occurrences',
+                'evidenceQuotes',
+                'lastSeenDate',
+                'description',
+                'updatedAt'
+              ])
+            ) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+
+        allow delete: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(patternId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
